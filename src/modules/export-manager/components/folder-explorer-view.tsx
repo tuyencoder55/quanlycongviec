@@ -30,6 +30,7 @@ import {
   Trash2,
   X,
   ArrowDownToLine,
+  Pencil,
 } from 'lucide-react';
 
 interface FolderExplorerViewProps {
@@ -61,7 +62,7 @@ export const FolderExplorerView: React.FC<FolderExplorerViewProps> = ({
   const canCreate = permissions ? permissions.can_create_export : isAdmin;
   const canEdit = permissions ? permissions.can_edit : isAdmin;
   const canDelete = permissions ? permissions.can_delete : isAdmin;
-  const { batchUpdateExports, batchDeleteExports, deleteFolderExports, refetch } = useExports();
+  const { updateExport, batchUpdateExports, batchDeleteExports, deleteFolderExports, refetch } = useExports();
 
   // Đường dẫn hiện tại: [] = Root, ['2026'], ['2026', '2026-10'], ['2026', '2026-10', '10-15'], ['2026', '2026-10', '10-15', 'bestway']
   const hasRestoredPathRef = useRef<boolean>(false);
@@ -168,6 +169,17 @@ export const FolderExplorerView: React.FC<FolderExplorerViewProps> = ({
   const [isDeleteFolderOpen, setIsDeleteFolderOpen] = useState(false);
   const [isDeletingFolder, setIsDeletingFolder] = useState(false);
 
+  // Modal đổi tên Thư mục (đồng bộ cả Supabase & localStorage)
+  const [folderToRename, setFolderToRename] = useState<{
+    name: string;
+    type: 'year' | 'month' | 'day' | 'subfolder';
+    itemCount: number;
+  } | null>(null);
+  const [isRenameFolderOpen, setIsRenameFolderOpen] = useState(false);
+  const [renameFolderValue, setRenameFolderValue] = useState('');
+  const [isRenamingFolder, setIsRenamingFolder] = useState(false);
+  const [renameError, setRenameError] = useState('');
+
   // Quét chuột chọn nhiều file (Marquee / Rubber-band selection như trên PC)
   const [selectionBox, setSelectionBox] = useState<{
     startX: number;
@@ -261,7 +273,7 @@ export const FolderExplorerView: React.FC<FolderExplorerViewProps> = ({
   // Bắt sự kiện dán ảnh trực tiếp từ clipboard (Ctrl + V) trên trang Explorer
   useEffect(() => {
     const handlePaste = (e: ClipboardEvent) => {
-      if (isNewFolderOpen || isImageUploadOpen || viewingImage || isMoveModalOpen || isDeleteFolderOpen) return;
+      if (isNewFolderOpen || isImageUploadOpen || viewingImage || isMoveModalOpen || isDeleteFolderOpen || isRenameFolderOpen) return;
       const items = e.clipboardData?.items;
       if (!items) return;
 
@@ -773,6 +785,161 @@ export const FolderExplorerView: React.FC<FolderExplorerViewProps> = ({
       alert('Đã xảy ra lỗi khi xóa thư mục. Vui lòng thử lại.');
     } finally {
       setIsDeletingFolder(false);
+    }
+  };
+
+  // ==========================================
+  // ĐỔI TÊN THƯ MỤC (CẬP NHẬT CẢ SUPABASE & LOCALSTORAGE)
+  // ==========================================
+  const handleConfirmRenameFolder = async () => {
+    if (!folderToRename || !canEdit) return;
+    const rawNew = renameFolderValue.trim();
+    if (!rawNew) {
+      setRenameError('Vui lòng nhập tên thư mục mới.');
+      return;
+    }
+
+    const { name: oldName, type } = folderToRename;
+    setRenameError('');
+    setIsRenamingFolder(true);
+
+    try {
+      if (type === 'subfolder') {
+        if (rawNew === oldName) {
+          setIsRenameFolderOpen(false);
+          return;
+        }
+        const targetDate = `${currentMonth?.slice(0, 4)}-${currentDay}`;
+        const matchingIds = items
+          .filter(
+            (i) =>
+              (i.exported_at || '').replace(/\//g, '-').slice(0, 10) === targetDate &&
+              i.subfolder?.toLowerCase() === oldName.toLowerCase()
+          )
+          .map((i) => i.id);
+
+        if (matchingIds.length > 0) {
+          await batchUpdateExports({
+            ids: matchingIds,
+            updates: { subfolder: rawNew },
+          });
+        }
+
+        const updated = Array.from(
+          new Set([
+            ...customFolders.filter((f) => f.toLowerCase() !== oldName.toLowerCase()),
+            rawNew,
+          ])
+        );
+        setCustomFolders(updated);
+        localStorage.setItem('nexus_custom_folders', JSON.stringify(updated));
+      } else if (type === 'day') {
+        let newDayTag = rawNew;
+        if (newDayTag.length <= 2 && /^\d{1,2}$/.test(newDayTag)) {
+          const monthNum = currentMonth.slice(5, 7);
+          newDayTag = `${monthNum}-${newDayTag.padStart(2, '0')}`;
+        }
+        if (!/^\d{2}-\d{2}$/.test(newDayTag)) {
+          setRenameError('Định dạng ngày không hợp lệ. Vui lòng nhập kiểu MM-DD (VD: 11-18) hoặc số ngày (VD: 18).');
+          setIsRenamingFolder(false);
+          return;
+        }
+        if (newDayTag === oldName) {
+          setIsRenameFolderOpen(false);
+          return;
+        }
+
+        const oldFullDate = `${currentYear}-${oldName}`;
+        const newFullDate = `${currentYear}-${newDayTag}`;
+        const matchingIds = items
+          .filter((i) => (i.exported_at || '').replace(/\//g, '-').slice(0, 10) === oldFullDate)
+          .map((i) => i.id);
+
+        if (matchingIds.length > 0) {
+          await batchUpdateExports({
+            ids: matchingIds,
+            updates: { exported_at: newFullDate },
+          });
+        }
+
+        const updated = Array.from(
+          new Set([
+            ...customDays.filter((d) => d !== oldName && d !== oldFullDate),
+            newDayTag,
+          ])
+        );
+        setCustomDays(updated);
+        localStorage.setItem('nexus_custom_days', JSON.stringify(updated));
+      } else if (type === 'month') {
+        let newMonthStr = rawNew;
+        if (!newMonthStr.includes('-') && /^\d{1,2}$/.test(newMonthStr)) {
+          newMonthStr = `${currentYear}-${newMonthStr.padStart(2, '0')}`;
+        }
+        if (!/^\d{4}-\d{2}$/.test(newMonthStr)) {
+          setRenameError('Định dạng tháng không hợp lệ. Vui lòng nhập kiểu YYYY-MM (VD: 2026-12) hoặc số tháng (VD: 12).');
+          setIsRenamingFolder(false);
+          return;
+        }
+        if (newMonthStr === oldName) {
+          setIsRenameFolderOpen(false);
+          return;
+        }
+
+        const matchingItems = items.filter((i) =>
+          (i.exported_at || '').replace(/\//g, '-').startsWith(oldName)
+        );
+        for (const it of matchingItems) {
+          const oldDate = (it.exported_at || '').replace(/\//g, '-').slice(0, 10);
+          const dayPart = oldDate.slice(8, 10) || '01';
+          await updateExport({
+            id: it.id,
+            updates: { exported_at: `${newMonthStr}-${dayPart}` },
+          });
+        }
+
+        const updated = Array.from(
+          new Set([...customMonths.filter((m) => m !== oldName), newMonthStr])
+        );
+        setCustomMonths(updated);
+        localStorage.setItem('nexus_custom_months', JSON.stringify(updated));
+      } else if (type === 'year') {
+        if (!/^\d{4}$/.test(rawNew)) {
+          setRenameError('Định dạng năm không hợp lệ. Vui lòng nhập 4 chữ số (VD: 2026).');
+          setIsRenamingFolder(false);
+          return;
+        }
+        if (rawNew === oldName) {
+          setIsRenameFolderOpen(false);
+          return;
+        }
+
+        const matchingItems = items.filter((i) =>
+          (i.exported_at || '').replace(/\//g, '-').startsWith(oldName)
+        );
+        for (const it of matchingItems) {
+          const oldDate = (it.exported_at || '').replace(/\//g, '-').slice(0, 10);
+          const rest = oldDate.slice(4) || '-01-01';
+          await updateExport({
+            id: it.id,
+            updates: { exported_at: `${rawNew}${rest}` },
+          });
+        }
+
+        const updated = Array.from(
+          new Set([...customYears.filter((y) => y !== oldName), rawNew])
+        );
+        setCustomYears(updated);
+        localStorage.setItem('nexus_custom_years', JSON.stringify(updated));
+      }
+
+      await refetch();
+      setIsRenameFolderOpen(false);
+      setFolderToRename(null);
+    } catch (err) {
+      console.error('Lỗi khi đổi tên thư mục:', err);
+      setRenameError('Không thể đổi tên thư mục. Vui lòng thử lại.');
+    } finally {
+      setIsRenamingFolder(false);
     }
   };
 
@@ -1585,6 +1752,26 @@ export const FolderExplorerView: React.FC<FolderExplorerViewProps> = ({
             <span>Mở thư mục này</span>
           </button>
 
+          {canEdit && (
+            <button
+              onClick={() => {
+                setFolderToRename({
+                  name: folderContextMenu.name,
+                  type: folderContextMenu.type,
+                  itemCount: folderContextMenu.itemCount,
+                });
+                setRenameFolderValue(folderContextMenu.name);
+                setRenameError('');
+                setFolderContextMenu(null);
+                setIsRenameFolderOpen(true);
+              }}
+              className="w-full flex items-center gap-2 px-2.5 py-1.5 rounded-lg text-foreground hover:bg-accent text-xs font-medium transition-colors text-left cursor-pointer"
+            >
+              <Pencil className="w-3.5 h-3.5 text-primary" />
+              <span>Đổi tên thư mục</span>
+            </button>
+          )}
+
           {canDelete && (
             <>
               <div className="my-1 border-t border-border/40" />
@@ -1607,6 +1794,82 @@ export const FolderExplorerView: React.FC<FolderExplorerViewProps> = ({
           )}
         </div>
       )}
+
+      {/* DIALOG ĐỔI TÊN THƯ MỤC */}
+      <Dialog open={isRenameFolderOpen} onOpenChange={setIsRenameFolderOpen}>
+        <DialogContent className="sm:max-w-md bg-surface border border-[var(--border-strong)]">
+          <DialogHeader>
+            <div className="w-10 h-10 rounded-xl bg-ai-bg border border-ai-border text-ai-text flex items-center justify-center mb-1">
+              <Pencil className="w-4 h-4" />
+            </div>
+            <DialogTitle className="text-base font-semibold text-text">
+              Đổi Tên Thư Mục "{folderToRename?.name}"
+            </DialogTitle>
+            <DialogDescription className="text-xs text-muted-text">
+              {folderToRename?.itemCount && folderToRename.itemCount > 0
+                ? `Toàn bộ ${folderToRename.itemCount} file bên trong sẽ tự động cập nhật sang tên thư mục mới trên hệ thống.`
+                : 'Nhập tên mới cho thư mục này.'}
+            </DialogDescription>
+          </DialogHeader>
+
+          <div className="space-y-2.5 py-2 text-xs">
+            {renameError && (
+              <div className="px-3 py-2 rounded-lg bg-pdf-bg border border-pdf-border text-pdf-text text-xs">
+                {renameError}
+              </div>
+            )}
+            <div className="space-y-1.5">
+              <label className="font-medium text-text text-xs">Tên thư mục mới:</label>
+              <Input
+                value={renameFolderValue}
+                onChange={(e) => {
+                  setRenameFolderValue(e.target.value);
+                  if (renameError) setRenameError('');
+                }}
+                placeholder={
+                  folderToRename?.type === 'year'
+                    ? 'VD: 2026'
+                    : folderToRename?.type === 'month'
+                    ? 'VD: 2026-11 hoặc 11'
+                    : folderToRename?.type === 'day'
+                    ? 'VD: 11-18 hoặc 18'
+                    : 'Nhập tên thư mục mới...'
+                }
+                className="font-mono text-xs"
+                autoFocus
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter') {
+                    e.preventDefault();
+                    handleConfirmRenameFolder();
+                  }
+                }}
+              />
+            </div>
+          </div>
+
+          <DialogFooter className="gap-2 sm:gap-0 pt-2">
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={() => setIsRenameFolderOpen(false)}
+              disabled={isRenamingFolder}
+              className="text-xs"
+            >
+              Hủy
+            </Button>
+            <Button
+              type="button"
+              size="sm"
+              onClick={handleConfirmRenameFolder}
+              disabled={isRenamingFolder || !renameFolderValue.trim()}
+              className="text-xs bg-primary hover:brightness-110 text-on-primary font-medium"
+            >
+              {isRenamingFolder ? 'Đang đổi tên...' : 'Lưu tên mới'}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
 
       {/* DIALOG XÁC NHẬN XÓA THƯ MỤC KHỎI DATABASE */}
       <Dialog open={isDeleteFolderOpen} onOpenChange={setIsDeleteFolderOpen}>

@@ -105,7 +105,8 @@ export const ExportManager: React.FC<ExportManagerProps> = ({ externalSearch = '
     const subfolder = item.subfolder ? item.subfolder.trim() : '';
     const path = subfolder ? [year, month, day, subfolder] : [year, month, day];
 
-    // 2. Tắt các bộ lọc loại/ngày để cây thư mục hiển thị trọn vẹn mọi file
+    // 2. Tắt bộ lọc loại/ngày và xóa từ khóa tìm kiếm để cây thư mục hiển thị trọn vẹn mọi file (file vừa tìm vẫn được highlight vàng)
+    setSearchTerm('');
     setTypeFilter('all');
     setDateFilter('all');
 

@@ -104,8 +104,11 @@ Hãy đọc toàn bộ danh sách tên file trong ảnh chụp màn hình này (
 Với mỗi file/dòng, hãy phân tích cú pháp chuẩn sau:
 - "board_code": mã bảng (thường là token đầu tiên dạng 13502-W1, 14200-A2, 12800-B1, 13853-W4+13854-W4...).
 - "mold_code": mã khuôn (thường có tiền tố VY-, VX-, VL-, VXS- kèm số, ví dụ VY-1078, VX-2041, VL-0992...). Nếu có từ 2 khuôn trở lên thì nối bằng dấu cộng "+" (ví dụ VY-1115+VY-1116). Nếu không có thì để null.
-- "ref_kind": CHỈ đặt "po" khi trong tên file CÓ CHỮ "PO" rõ ràng (ví dụ: "PO 22144368", "PO PLDC28120081", "PO KHÔNG IN DATE 01-12-2026"). TUYỆT ĐỐI KHÔNG tự ý đoán các dãy số SKU/mã hàng (như "2308070054A", "1000108554", "430616") là PO nếu phía trước KHÔNG có chữ "PO"! Nếu không có chữ "PO" thì để null (hoặc "date" nếu chỉ có ngày tham chiếu ở cuối).
-- "ref_value": giá trị đứng ngay sau chữ "PO" (ví dụ "22144368", "PLDC28120081"). ĐẶC BIỆT nếu tên file ghi "PO KHÔNG IN" kèm theo ngày (ví dụ "PO KHÔNG IN DATE 01-12-2026"), BẮT BUỘC giữ nguyên "KHÔNG IN DATE 01-12-2026". Nếu không có chữ "PO" thì BẮT BUỘC để null.
+- "ref_kind": CHỈ đặt "po" khi trong tên file CÓ TỪ KHÓA "PO", "DATE" (hoặc "date"), hoặc "DOM" (hoặc "dom") rõ ràng (ví dụ: "PO 22144368", "PO PLDC28120081", "PO KHÔNG IN DATE 01-12-2026", "DATE 1226", "DOM 1226"). TUYỆT ĐỐI KHÔNG tự ý đoán các dãy số SKU/mã hàng (như "2308070054A", "2308200050", "1000108554", "430616") là PO nếu phía trước KHÔNG có chữ "PO", "DATE" hoặc "DOM"! Nếu không có thì để null.
+- "ref_value": giá trị đứng ngay sau từ khóa:
+  + Nếu sau "PO": lấy giá trị sau PO (VD: "22144368", "PLDC28120081"). ĐẶC BIỆT nếu là "PO KHÔNG IN" kèm ngày (VD: "PO KHÔNG IN DATE 01-12-2026"), BẮT BUỘC giữ nguyên "KHÔNG IN DATE 01-12-2026".
+  + Nếu không có chữ "PO" nhưng có "DATE ..." hoặc "DOM ..." (VD: "DATE 1226", "DOM 1226"): đặt "ref_kind": "po" và "ref_value": "DATE 1226" (hoặc "DOM 1226").
+  + Nếu không có "PO", "DATE", "DOM" thì BẮT BUỘC để null.
 - "full_name": tên đầy đủ gốc của file (loại bỏ phần đuôi mở rộng .pdf/.ai/.cdr nếu có).
 
 QUAN TRỌNG: Trả về duy nhất một mảng JSON các đối tượng, theo cấu trúc:
@@ -208,13 +211,16 @@ QUAN TRỌNG: Trả về duy nhất một mảng JSON các đối tượng, theo
               : undefined;
           let refValue = item.ref_value ? String(item.ref_value).trim() : undefined;
 
-          // Hậu kiểm cứng: chỉ chấp nhận PO nếu trong tên file gốc THỰC SỰ có chữ "PO"
-          // Tránh trường hợp AI tự đoán mã hàng/SKU (VD: 2308070054A, 1000108554) thành số PO
-          if (refKind === 'po') {
-            const hasExplicitPoKeyword = /(?:^|[\s_-])PO(?:[\s_:#-]+|\d)/i.test(fullName);
-            if (!hasExplicitPoKeyword) {
+          // Hậu kiểm cứng: chỉ chấp nhận PO nếu trong tên file gốc THỰC SỰ có từ khóa "PO", "DATE" hoặc "DOM"
+          // Tránh trường hợp AI tự đoán mã hàng/SKU (VD: 2308070054A, 2308200050, 1000108554) thành số PO
+          if (refKind === 'po' || refKind === 'date') {
+            const hasExplicitRefKeyword = /(?:^|[\s_-])(?:PO(?:[\s_:#-]+|\d)|(?:DATE|DOM)[\s_:#-]+\S)/i.test(fullName);
+            if (!hasExplicitRefKeyword) {
               refKind = undefined;
               refValue = undefined;
+            } else {
+              // Chuẩn hóa DATE / DOM về ref_kind = 'po' để hiển thị ở cột Số PO theo yêu cầu
+              refKind = 'po';
             }
           }
 

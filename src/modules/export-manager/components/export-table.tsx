@@ -27,6 +27,7 @@ interface ExportTableProps {
 }
 
 type SortField =
+  | 'exported_at'
   | 'board_code'
   | 'mold_code'
   | 'ref_value'
@@ -45,8 +46,9 @@ export const ExportTable: React.FC<ExportTableProps> = ({
   onRevealInFolder,
 }) => {
   const [copiedId, setCopiedId] = useState<string | null>(null);
-  const [sortField, setSortField] = useState<SortField>('board_code');
-  const [sortOrder, setSortOrder] = useState<SortOrder>('asc');
+  // Mặc định sắp xếp theo ngày xuất mới nhất -> cũ nhất (cùng ngày thì cái vừa nhập lên trên)
+  const [sortField, setSortField] = useState<SortField>('exported_at');
+  const [sortOrder, setSortOrder] = useState<SortOrder>('desc');
 
   // Bảng tra cứu chỉ hiển thị hồ sơ xuất xưởng (Bảng, Khuôn, PO). File ảnh chỉ hiển thị ở dạng Cây Thư Mục
   const validItems = items.filter((item) => item.type !== 'image');
@@ -125,8 +127,21 @@ export const ExportTable: React.FC<ExportTableProps> = ({
     }
   };
 
-  // Sắp xếp dữ liệu theo cột được chọn
+  // Sắp xếp dữ liệu theo cột được chọn (mặc định: ngày xuất mới nhất lên đầu)
   const sortedItems = [...validItems].sort((a, b) => {
+    if (sortField === 'exported_at') {
+      const dateA = (a.exported_at || '').replace(/\//g, '-').slice(0, 10);
+      const dateB = (b.exported_at || '').replace(/\//g, '-').slice(0, 10);
+      const dateCmp = dateA.localeCompare(dateB);
+      if (dateCmp !== 0) {
+        return sortOrder === 'asc' ? dateCmp : -dateCmp;
+      }
+      const timeA = a.created_at || '';
+      const timeB = b.created_at || '';
+      const timeCmp = timeA.localeCompare(timeB);
+      return sortOrder === 'asc' ? timeCmp : -timeCmp;
+    }
+
     const datesA = getExportDates(a);
     const datesB = getExportDates(b);
 

@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import type { ExportItem } from '../types';
 import { formatDate } from '../../../lib/utils';
+import { formatExportRef } from '../utils/format-ref';
 import { formatBytes } from '../utils/image-optimizer';
 import {
   FileText,
@@ -315,7 +316,7 @@ export const FileItemCard: React.FC<FileItemCardProps> = ({
           )}
           {item.ref_value && (
             <span className="px-2 py-0.5 rounded-[6px] text-[11.5px] font-mono font-medium bg-tag-po-bg text-tag-po-text">
-              {item.ref_kind === 'po' ? `PO ${item.ref_value}` : item.ref_value}
+              {formatExportRef(item.ref_value, item.ref_kind)}
             </span>
           )}
           <span className="text-[12px] font-mono text-muted-text tabular-nums">
@@ -339,7 +340,7 @@ export const FileItemCard: React.FC<FileItemCardProps> = ({
       <div className="hidden lg:flex items-center">
         {item.ref_value ? (
           <span className="px-2.5 py-0.5 rounded-[6px] text-[11.5px] font-mono font-medium bg-tag-po-bg text-tag-po-text truncate max-w-full">
-            {item.ref_kind === 'po' ? `PO ${item.ref_value}` : item.ref_value}
+            {formatExportRef(item.ref_value, item.ref_kind)}
           </span>
         ) : (
           <span className="text-[12px] text-faint font-mono">—</span>

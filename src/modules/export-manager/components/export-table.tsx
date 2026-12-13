@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import type { ExportItem } from '../types';
 import { formatDate } from '../../../lib/utils';
+import { formatExportRef } from '../utils/format-ref';
 import {
   Copy,
   Check,
@@ -318,7 +319,7 @@ export const ExportTable: React.FC<ExportTableProps> = ({
                         title="Nhấp để copy PO / Tham chiếu"
                       >
                         <span className="px-2 py-0.5 rounded-[6px] text-[11px] font-medium bg-tag-po-bg text-tag-po-text">
-                          {item.ref_kind === 'po' ? `PO ${item.ref_value}` : item.ref_value}
+                          {formatExportRef(item.ref_value, item.ref_kind)}
                         </span>
                         {isPoCopied && <Check className="w-3 h-3 text-dot-mold shrink-0" />}
                       </div>

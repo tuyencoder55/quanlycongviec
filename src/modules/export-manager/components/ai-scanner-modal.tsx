@@ -28,6 +28,7 @@ import {
   type MatchedScannedItem,
 } from '../utils/ai-scanner';
 import { useExports } from '../hooks/use-exports';
+import { formatExportRef } from '../utils/format-ref';
 import { useKanban } from '../../kanban/hooks/use-kanban';
 import { formatDate } from '../../../lib/utils';
 
@@ -554,7 +555,7 @@ export const AiScannerModal: React.FC<AiScannerModalProps> = ({
                       <td className="py-2 px-3 font-mono whitespace-nowrap">
                         {item.ref_value ? (
                           <span className="text-amber-400 font-semibold">
-                            PO {item.ref_value}
+                            {formatExportRef(item.ref_value, item.ref_kind || 'po')}
                           </span>
                         ) : (
                           <span className="text-muted-foreground/60">—</span>

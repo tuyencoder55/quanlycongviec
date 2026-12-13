@@ -21,6 +21,7 @@ import {
   Table,
 } from 'lucide-react';
 import { AiScannerModal } from './components/ai-scanner-modal';
+import { formatExportRef } from './utils/format-ref';
 
 interface ExportManagerProps {
   externalSearch?: string;
@@ -306,7 +307,7 @@ export const ExportManager: React.FC<ExportManagerProps> = ({ externalSearch = '
         idx + 1,
         `"${item.board_code}"`,
         `"${item.mold_code || ''}"`,
-        `"${item.ref_value ? (item.ref_kind === 'po' ? 'PO ' + item.ref_value : item.ref_value) : ''}"`,
+        `"${formatExportRef(item.ref_value, item.ref_kind)}"`,
         `"${item.subfolder || ''}"`,
         `"${boardDate}"`,
         `"${moldDate}"`,

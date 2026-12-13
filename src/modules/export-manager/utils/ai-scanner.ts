@@ -104,8 +104,8 @@ Hãy đọc toàn bộ danh sách tên file trong ảnh chụp màn hình này (
 Với mỗi file/dòng, hãy phân tích cú pháp chuẩn sau:
 - "board_code": mã bảng (thường là token đầu tiên dạng 13502-W1, 14200-A2, 12800-B1, 13853-W4+13854-W4...).
 - "mold_code": mã khuôn (thường có tiền tố VY-, VX-, VL-, VXS- kèm số, ví dụ VY-1078, VX-2041, VL-0992...). Nếu có từ 2 khuôn trở lên thì nối bằng dấu cộng "+" (ví dụ VY-1115+VY-1116). Nếu không có thì để null.
-- "ref_kind": "po" nếu có số PO, hoặc "date" nếu có ngày tham chiếu. Nếu không có thì null.
-- "ref_value": số PO (ví dụ 22144368) hoặc ngày tháng. Nếu không có thì null.
+- "ref_kind": "po" nếu có số PO (hoặc "PO KHÔNG IN"), hoặc "date" nếu chỉ có ngày tham chiếu. Nếu không có thì null.
+- "ref_value": số PO (ví dụ "22144368") hoặc ngày tháng. ĐẶC BIỆT nếu tên file ghi "PO KHÔNG IN" kèm theo ngày (ví dụ "PO KHÔNG IN DATE 01-12-2026"), BẮT BUỘC giữ nguyên "KHÔNG IN DATE 01-12-2026" (không bỏ chữ KHÔNG IN và không bỏ DATE + ngày). Nếu không có thì null.
 - "full_name": tên đầy đủ gốc của file (loại bỏ phần đuôi mở rộng .pdf/.ai/.cdr nếu có).
 
 QUAN TRỌNG: Trả về duy nhất một mảng JSON các đối tượng, theo cấu trúc:
@@ -116,6 +116,13 @@ QUAN TRỌNG: Trả về duy nhất một mảng JSON các đối tượng, theo
     "mold_code": "VY-1078",
     "ref_kind": "po",
     "ref_value": "22144368"
+  },
+  {
+    "full_name": "13772-W2 A-5241 24631_s2_7377876 82582 BROWN PO KHÔNG IN DATE 01-12-2026",
+    "board_code": "13772-W2",
+    "mold_code": null,
+    "ref_kind": "po",
+    "ref_value": "KHÔNG IN DATE 01-12-2026"
   }
 ]`;
 

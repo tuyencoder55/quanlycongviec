@@ -57,13 +57,24 @@ export function parseTaskTitle(title: string): ParsedCodeResult {
     }
   }
 
-  // 4. ref_kind & ref_value: Tìm kiếm chuỗi "PO <số>" hoặc Ngày ở cuối tên
+  // 4. ref_kind & ref_value: Tìm kiếm "PO KHÔNG IN (+ DATE ...)", "PO <số>" hoặc Ngày ở cuối tên
   let ref_kind: 'po' | 'date' | null = null;
   let ref_value: string | null = null;
 
-  // Kiểm tra mẫu "PO 22144368" hoặc "PO_22144368" hoặc "PO22144368" hoặc "PO: 22144368"
+  // Ưu tiên mẫu "PO KHÔNG IN DATE 01-12-2026" hoặc "PO KHÔNG IN" (hỗ trợ cả có dấu & không dấu)
+  const noPrintPoMatch = normalized.match(
+    /(?:^|[\s_])PO[\s_:#-]*(KHÔNG\s+IN|KHONG\s+IN)(?:[\s_]+(DATE[\s_:-]*\d{1,4}[-./]\d{1,2}[-./]\d{1,4}))?/i
+  );
+
+  // Mẫu PO thông thường: "PO 22144368", "PO_22144368", "PO22144368", "PO: 22144368"
   const poMatch = normalized.match(/(?:^|[\s_])PO[\s_:#-]*([0-9a-zA-Z-]+)/i);
-  if (poMatch) {
+
+  if (noPrintPoMatch) {
+    ref_kind = 'po';
+    const base = noPrintPoMatch[1].replace(/\s+/g, ' ').trim();
+    const datePart = noPrintPoMatch[2] ? noPrintPoMatch[2].replace(/\s+/g, ' ').trim() : '';
+    ref_value = datePart ? `${base} ${datePart}` : base;
+  } else if (poMatch) {
     ref_kind = 'po';
     ref_value = poMatch[1];
   } else {

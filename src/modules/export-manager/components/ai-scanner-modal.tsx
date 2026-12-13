@@ -217,7 +217,7 @@ export const AiScannerModal: React.FC<AiScannerModalProps> = ({
     );
   };
 
-  // Xác nhận xuất vào Xuất Khuôn Bảng: Điền đầy đủ cả Bảng + Khuôn + PO theo đúng trạng thái
+  // Xác nhận xuất vào Xuất Khuôn Bảng: Mỗi file quét chỉ tạo ĐÚNG 1 dòng duy nhất (không bị x2 nội dung)
   const handleConfirmExport = async () => {
     if (!isAdmin) return;
     const selected = matchedItems.filter((item) => item.selectedToExport);
@@ -225,55 +225,70 @@ export const AiScannerModal: React.FC<AiScannerModalProps> = ({
 
     setIsSubmitting(true);
     const targetSubfolder = subfolder.trim() || undefined;
+    const lowerFolder = (targetSubfolder || '').toLowerCase();
+    const isPoFolder = lowerFolder === 'po' || lowerFolder.includes('xuất po') || lowerFolder.includes('xuat po');
+    const isMoldFolder = lowerFolder.includes('khuôn') || lowerFolder.includes('khuon') || lowerFolder.includes('mold');
+
+    // Theo dõi các mã bảng / mã khuôn đã tạo trong đợt này để tránh đụng unique index khi 2 file cùng mã bảng nhưng khác số PO
+    const createdBoardCodesInBatch = new Set<string>();
+    const createdMoldCodesInBatch = new Set<string>();
 
     try {
       for (const item of selected) {
-        const isBoardExported = Boolean(item.boardExportedDate);
-        const isMoldExported = Boolean(item.moldExportedDate);
-        const isPoExported = Boolean(item.poExportedDate);
+        const cleanBoard = (item.board_code || '').trim();
+        const cleanMold = (item.mold_code || '').trim();
+        const cleanRef = (item.ref_value || '').trim();
+        const boardKey = cleanBoard.toLowerCase();
+        const moldKey = cleanMold.toLowerCase();
 
-        // 1. TẠO DÒNG BẢNG (nếu Bảng chưa từng xuất trước đó)
-        if (!isBoardExported) {
-          await createExport({
-            type: 'board',
-            board_code: item.board_code,
-            mold_code: item.mold_code,
-            full_name: item.full_name,
-            exported_at: exportDate,
-            subfolder: targetSubfolder,
-            note: 'Xuất bảng từ AI Scanner',
-          });
+        const isBoardAlreadyExported =
+          Boolean(item.boardExportedDate) || (boardKey !== '' && createdBoardCodesInBatch.has(boardKey));
+        const isMoldAlreadyExported =
+          Boolean(item.moldExportedDate) || (moldKey !== '' && createdMoldCodesInBatch.has(moldKey));
+
+        // Quyết định 1 loại duy nhất cho mỗi file để KHÔNG bao giờ bị nhân đôi dòng
+        let recordType: 'board' | 'mold' | 'po' = 'board';
+        let noteLabel = 'Xuất từ AI Scanner';
+
+        if (isPoFolder && cleanRef) {
+          recordType = 'po';
+          noteLabel = 'Xuất PO từ AI Scanner';
+        } else if (isMoldFolder && cleanMold && !isMoldAlreadyExported) {
+          recordType = 'mold';
+          noteLabel = 'Xuất khuôn từ AI Scanner';
+        } else if (!cleanBoard && cleanMold) {
+          recordType = 'mold';
+          noteLabel = 'Xuất khuôn từ AI Scanner';
+        } else if (isBoardAlreadyExported && cleanRef) {
+          recordType = 'po';
+          noteLabel = 'Xuất PO mới từ AI Scanner';
+        } else if (isBoardAlreadyExported && cleanMold && !isMoldAlreadyExported) {
+          recordType = 'mold';
+          noteLabel = 'Xuất khuôn từ AI Scanner';
+        } else {
+          recordType = 'board';
+          const parts = ['Bảng'];
+          if (cleanMold) parts.push('Khuôn');
+          if (cleanRef) parts.push('PO');
+          noteLabel = `Xuất mới (${parts.join(' + ')}) từ AI Scanner`;
         }
 
-        // 2. TẠO DÒNG KHUÔN (nếu có mã khuôn và Khuôn chưa từng xuất trước đó)
-        if (item.mold_code && !isMoldExported) {
-          await createExport({
-            type: 'mold',
-            board_code: item.board_code,
-            mold_code: item.mold_code,
-            full_name: item.full_name,
-            exported_at: exportDate,
-            subfolder: targetSubfolder,
-            note: 'Xuất khuôn từ AI Scanner',
-          });
-        }
+        await createExport({
+          type: recordType,
+          board_code: cleanBoard,
+          mold_code: cleanMold || undefined,
+          ref_kind: cleanRef ? item.ref_kind || 'po' : undefined,
+          ref_value: cleanRef || undefined,
+          full_name: item.full_name,
+          exported_at: exportDate,
+          subfolder: targetSubfolder,
+          note: noteLabel,
+        });
 
-        // 3. TẠO DÒNG PO (nếu có số PO/ngày và PO này chưa từng xuất trước đó)
-        if (item.ref_value && !isPoExported) {
-          await createExport({
-            type: 'po',
-            board_code: item.board_code,
-            mold_code: item.mold_code,
-            ref_kind: item.ref_kind || 'po',
-            ref_value: item.ref_value,
-            full_name: item.full_name,
-            exported_at: exportDate,
-            subfolder: targetSubfolder,
-            note: 'Xuất PO từ AI Scanner',
-          });
-        }
+        if (recordType === 'board' && boardKey) createdBoardCodesInBatch.add(boardKey);
+        if (recordType === 'mold' && moldKey) createdMoldCodesInBatch.add(moldKey);
 
-        // 4. Tự động tick hoàn thành thẻ trên Kanban nếu được chọn
+        // Tự động tick hoàn thành thẻ trên Kanban nếu được chọn
         if (autoCompleteTasks && item.matchedTask && !item.matchedTask.done) {
           const doneCol = columns.find((c) => c.title.toLowerCase().includes('xong'));
           await updateTask({
@@ -290,9 +305,9 @@ export const AiScannerModal: React.FC<AiScannerModalProps> = ({
       await refetchKanban();
       if (onSuccess) onSuccess();
       onOpenChange(false);
-    } catch (err: any) {
+    } catch (err: unknown) {
       console.error('Lỗi khi lưu xuất từ AI:', err);
-      alert(`Đã xảy ra lỗi: ${err.message || 'Không thể ghi nhận xuất'}`);
+      alert(`Đã xảy ra lỗi: ${(err as Error)?.message || 'Không thể ghi nhận xuất'}`);
     } finally {
       setIsSubmitting(false);
     }

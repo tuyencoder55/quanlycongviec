@@ -64,9 +64,27 @@ export const FolderExplorerView: React.FC<FolderExplorerViewProps> = ({
   const { batchUpdateExports, batchDeleteExports, deleteFolderExports, refetch } = useExports();
 
   // Đường dẫn hiện tại: [] = Root, ['2026'], ['2026', '2026-10'], ['2026', '2026-10', '10-15'], ['2026', '2026-10', '10-15', 'bestway']
+  const hasRestoredPathRef = useRef<boolean>(false);
   const [currentPath, setCurrentPath] = useState<string[]>(() => {
-    if (targetPath && targetPath.length > 0) return targetPath;
+    if (targetPath && targetPath.length > 0) {
+      hasRestoredPathRef.current = true;
+      return targetPath;
+    }
+    // Ưu tiên giữ nguyên thư mục anh đang mở trước khi F5 tải lại trang
+    if (typeof window !== 'undefined') {
+      try {
+        const savedPath = localStorage.getItem('nexus_explorer_last_path');
+        if (savedPath) {
+          const parsed = JSON.parse(savedPath);
+          if (Array.isArray(parsed)) {
+            hasRestoredPathRef.current = true;
+            return parsed;
+          }
+        }
+      } catch {}
+    }
     if (items.length > 0) {
+      hasRestoredPathRef.current = true;
       const latestDate = items[0].exported_at; // YYYY-MM-DD
       const year = latestDate.slice(0, 4);
       const month = latestDate.slice(0, 7);
@@ -78,16 +96,34 @@ export const FolderExplorerView: React.FC<FolderExplorerViewProps> = ({
     return [year, month];
   });
 
+  // Nếu lần đầu mở chưa có đường dẫn lưu sẵn và items vừa tải xong từ Supabase → nhảy sang tháng mới nhất có dữ liệu
+  useEffect(() => {
+    if (hasRestoredPathRef.current) return;
+    if (items.length > 0) {
+      const latestDate = (items[0].exported_at || '').replace(/\//g, '-').slice(0, 10);
+      if (latestDate.length >= 7) {
+        hasRestoredPathRef.current = true;
+        setCurrentPath([latestDate.slice(0, 4), latestDate.slice(0, 7)]);
+      }
+    }
+  }, [items]);
+
   // Tự động nhảy tới thư mục mục tiêu khi người dùng bấm "Mở thư mục" từ bảng
   useEffect(() => {
     if (targetPath && targetPath.length > 0) {
+      hasRestoredPathRef.current = true;
       setCurrentPath(targetPath);
     }
   }, [targetPath, revealTrigger]);
 
-  // Thông báo thay đổi đường dẫn cho component cha (để AI scanner nắm được folder hiện tại)
+  // Thông báo thay đổi đường dẫn cho component cha & lưu lại để F5 không bị nhảy sang tháng khác
   useEffect(() => {
     onPathChange?.(currentPath);
+    if (typeof window !== 'undefined') {
+      try {
+        localStorage.setItem('nexus_explorer_last_path', JSON.stringify(currentPath));
+      } catch {}
+    }
   }, [currentPath, onPathChange]);
 
   // Danh sách các file được chọn (checkbox / quét chuột)
@@ -318,15 +354,24 @@ export const FolderExplorerView: React.FC<FolderExplorerViewProps> = ({
     return Array.from(set).sort((a, b) => b.localeCompare(a));
   }, [items, currentYear, customMonths]);
 
-  // Danh sách các ngày trong tháng được chọn + ngày tự tạo
+  // Danh sách các ngày trong tháng được chọn + ngày tự tạo (chỉ lấy đúng ngày thuộc tháng đang mở)
   const availableDays = useMemo(() => {
     if (!currentMonth) return [];
     const map = new Map<string, number>();
+    const monthNum = currentMonth.slice(5, 7); // VD: '11' hoặc '12'
 
-    // Thêm các ngày người dùng tự tạo trong tháng này
+    // Thêm các ngày người dùng tự tạo thuộc đúng tháng đang mở
     customDays.forEach((d) => {
-      const tag = d.includes('-') && d.length === 5 ? d : d.slice(5, 10);
-      if (!map.has(tag)) map.set(tag, 0);
+      if (d.length >= 10) {
+        if (!d.startsWith(currentMonth)) return;
+        const tag = d.slice(5, 10);
+        if (!map.has(tag)) map.set(tag, 0);
+      } else {
+        const tag = d.includes('-') && d.length === 5 ? d : d.slice(5, 10);
+        if (tag.startsWith(`${monthNum}-`) && !map.has(tag)) {
+          map.set(tag, 0);
+        }
+      }
     });
 
     items.forEach((item) => {

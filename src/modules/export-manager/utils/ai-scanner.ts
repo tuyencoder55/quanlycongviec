@@ -104,8 +104,8 @@ Hãy đọc toàn bộ danh sách tên file trong ảnh chụp màn hình này (
 Với mỗi file/dòng, hãy phân tích cú pháp chuẩn sau:
 - "board_code": mã bảng (thường là token đầu tiên dạng 13502-W1, 14200-A2, 12800-B1, 13853-W4+13854-W4...).
 - "mold_code": mã khuôn (thường có tiền tố VY-, VX-, VL-, VXS- kèm số, ví dụ VY-1078, VX-2041, VL-0992...). Nếu có từ 2 khuôn trở lên thì nối bằng dấu cộng "+" (ví dụ VY-1115+VY-1116). Nếu không có thì để null.
-- "ref_kind": "po" nếu có số PO (hoặc "PO KHÔNG IN"), hoặc "date" nếu chỉ có ngày tham chiếu. Nếu không có thì null.
-- "ref_value": số PO (ví dụ "22144368") hoặc ngày tháng. ĐẶC BIỆT nếu tên file ghi "PO KHÔNG IN" kèm theo ngày (ví dụ "PO KHÔNG IN DATE 01-12-2026"), BẮT BUỘC giữ nguyên "KHÔNG IN DATE 01-12-2026" (không bỏ chữ KHÔNG IN và không bỏ DATE + ngày). Nếu không có thì null.
+- "ref_kind": CHỈ đặt "po" khi trong tên file CÓ CHỮ "PO" rõ ràng (ví dụ: "PO 22144368", "PO PLDC28120081", "PO KHÔNG IN DATE 01-12-2026"). TUYỆT ĐỐI KHÔNG tự ý đoán các dãy số SKU/mã hàng (như "2308070054A", "1000108554", "430616") là PO nếu phía trước KHÔNG có chữ "PO"! Nếu không có chữ "PO" thì để null (hoặc "date" nếu chỉ có ngày tham chiếu ở cuối).
+- "ref_value": giá trị đứng ngay sau chữ "PO" (ví dụ "22144368", "PLDC28120081"). ĐẶC BIỆT nếu tên file ghi "PO KHÔNG IN" kèm theo ngày (ví dụ "PO KHÔNG IN DATE 01-12-2026"), BẮT BUỘC giữ nguyên "KHÔNG IN DATE 01-12-2026". Nếu không có chữ "PO" thì BẮT BUỘC để null.
 - "full_name": tên đầy đủ gốc của file (loại bỏ phần đuôi mở rộng .pdf/.ai/.cdr nếu có).
 
 QUAN TRỌNG: Trả về duy nhất một mảng JSON các đối tượng, theo cấu trúc:
@@ -200,14 +200,33 @@ QUAN TRỌNG: Trả về duy nhất một mảng JSON các đối tượng, theo
       const parsed = JSON.parse(rawJson);
       const list = Array.isArray(parsed) ? parsed : (parsed as { files?: unknown[]; items?: unknown[] }).files || (parsed as { files?: unknown[]; items?: unknown[] }).items || [];
       return (list as Array<Record<string, unknown>>)
-        .map((item, idx: number): ScannedFileItem => ({
-          id: `ai-item-${Date.now()}-${idx}`,
-          full_name: String(item.full_name || item.name || '').trim(),
-          board_code: String(item.board_code || '').trim(),
-          mold_code: item.mold_code ? String(item.mold_code).trim() : undefined,
-          ref_kind: item.ref_kind === 'po' || item.ref_kind === 'date' ? (item.ref_kind as 'po' | 'date') : undefined,
-          ref_value: item.ref_value ? String(item.ref_value).trim() : undefined,
-        }))
+        .map((item, idx: number): ScannedFileItem => {
+          const fullName = String(item.full_name || item.name || '').trim();
+          let refKind: 'po' | 'date' | undefined =
+            item.ref_kind === 'po' || item.ref_kind === 'date'
+              ? (item.ref_kind as 'po' | 'date')
+              : undefined;
+          let refValue = item.ref_value ? String(item.ref_value).trim() : undefined;
+
+          // Hậu kiểm cứng: chỉ chấp nhận PO nếu trong tên file gốc THỰC SỰ có chữ "PO"
+          // Tránh trường hợp AI tự đoán mã hàng/SKU (VD: 2308070054A, 1000108554) thành số PO
+          if (refKind === 'po') {
+            const hasExplicitPoKeyword = /(?:^|[\s_-])PO(?:[\s_:#-]+|\d)/i.test(fullName);
+            if (!hasExplicitPoKeyword) {
+              refKind = undefined;
+              refValue = undefined;
+            }
+          }
+
+          return {
+            id: `ai-item-${Date.now()}-${idx}`,
+            full_name: fullName,
+            board_code: String(item.board_code || '').trim(),
+            mold_code: item.mold_code ? String(item.mold_code).trim() : undefined,
+            ref_kind: refKind,
+            ref_value: refValue,
+          };
+        })
         .filter((item: ScannedFileItem) => item.board_code || item.full_name);
     } catch (err: unknown) {
       const errorObj = err as Error;

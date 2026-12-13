@@ -8,7 +8,7 @@ import {
   DialogFooter,
 } from '../ui/dialog';
 import { Button } from '../ui/button';
-import { SlidersHorizontal, RotateCcw, CheckCircle2, FileSpreadsheet, Search } from 'lucide-react';
+import { SlidersHorizontal, RotateCcw, CheckCircle2, FileSpreadsheet, Search, ClipboardList } from 'lucide-react';
 import type { FeatureConfig } from '../../config/features';
 
 interface SettingsModalProps {
@@ -17,6 +17,10 @@ interface SettingsModalProps {
   features: FeatureConfig;
   onToggleFeature: (key: keyof FeatureConfig) => void;
   onResetFeatures: () => void;
+  isAdmin?: boolean;
+  showSalesTracking?: boolean;
+  onToggleSalesTracking?: () => void;
+  isUpdatingGlobal?: boolean;
 }
 
 export const SettingsModal: React.FC<SettingsModalProps> = ({
@@ -25,6 +29,10 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   features,
   onToggleFeature,
   onResetFeatures,
+  isAdmin = false,
+  showSalesTracking = true,
+  onToggleSalesTracking,
+  isUpdatingGlobal = false,
 }) => {
   return (
     <Dialog open={isOpen} onOpenChange={onOpenChange}>
@@ -159,9 +167,45 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
             </button>
           </div>
 
+          {/* 5. Theo dõi bảng khuôn (Nghiệp vụ / Sale) — Admin quyết định bật/tắt toàn hệ thống */}
+          {isAdmin && onToggleSalesTracking && (
+            <div className="flex items-center justify-between p-3 rounded-xl bg-ai-bg border border-ai-border transition-colors">
+              <div className="flex items-start gap-3">
+                <div className="w-8 h-8 rounded-lg bg-primary/15 border border-primary/25 text-primary flex items-center justify-center shrink-0 mt-0.5">
+                  <ClipboardList className="w-4 h-4" />
+                </div>
+                <div>
+                  <div className="text-xs font-semibold text-text flex items-center gap-1.5 flex-wrap">
+                    <span>Theo dõi bảng khuôn (Sale)</span>
+                    <span className="text-[10px] px-1.5 py-0.5 rounded bg-primary/15 text-primary font-mono">
+                      Toàn hệ thống
+                    </span>
+                  </div>
+                  <div className="text-[11px] text-muted-text mt-0.5">
+                    Admin bật/tắt hiển thị module Nghiệp vụ cho tất cả tài khoản (kết hợp phân quyền)
+                  </div>
+                </div>
+              </div>
+              <button
+                type="button"
+                disabled={isUpdatingGlobal}
+                onClick={onToggleSalesTracking}
+                className={`relative inline-flex h-6 w-11 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 ease-in-out focus:outline-none disabled:opacity-50 ${
+                  showSalesTracking ? 'bg-primary' : 'bg-muted-foreground/30'
+                }`}
+              >
+                <span
+                  className={`pointer-events-none inline-block h-5 w-5 transform rounded-full bg-white shadow-md ring-0 transition duration-200 ease-in-out ${
+                    showSalesTracking ? 'translate-x-5' : 'translate-x-0'
+                  }`}
+                />
+              </button>
+            </div>
+          )}
+
           <div className="text-[11px] text-muted-foreground/80 px-1 pt-1 font-mono flex items-center gap-1.5">
             <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 inline-block" />
-            <span>Tự động lưu cấu hình trên trình duyệt máy bạn</span>
+            <span>Cài đặt cá nhân lưu trên máy · Module Sale lưu trên Supabase</span>
           </div>
         </div>
 

@@ -17,6 +17,10 @@ export interface AccountPermissions {
   can_delete: boolean;
   // Xuất CSV: tải dữ liệu về máy
   can_export_csv: boolean;
+  // Nghiệp vụ (Sale): xem bảng theo dõi bảng khuôn dao
+  can_view_sales: boolean;
+  // Nghiệp vụ (Sale): thêm, sửa, xóa, import Excel bảng theo dõi
+  can_edit_sales: boolean;
 }
 
 export interface AppAccount {
@@ -38,6 +42,8 @@ export const ALL_PERMISSIONS: AccountPermissions = {
   can_edit: true,
   can_delete: true,
   can_export_csv: true,
+  can_view_sales: true,
+  can_edit_sales: true,
 };
 
 export const DEFAULT_STAFF_PERMISSIONS: AccountPermissions = {
@@ -48,6 +54,8 @@ export const DEFAULT_STAFF_PERMISSIONS: AccountPermissions = {
   can_edit: false,
   can_delete: false,
   can_export_csv: true,
+  can_view_sales: false,
+  can_edit_sales: false,
 };
 
 // Mật khẩu mặc định khi Admin tạo tài khoản nhân viên mới
@@ -97,6 +105,16 @@ export const PERMISSION_ITEMS: PermissionItemMeta[] = [
     label: 'Xuất CSV',
     description: 'Tải dữ liệu về máy',
   },
+  {
+    key: 'can_view_sales',
+    label: 'Xem Theo dõi bảng khuôn (Sale)',
+    description: 'Truy cập và tra cứu bảng theo dõi của bộ phận Nghiệp vụ',
+  },
+  {
+    key: 'can_edit_sales',
+    label: 'Thao tác Theo dõi bảng khuôn (Sale)',
+    description: 'Thêm, sửa, xóa và nhập Excel trên bảng Nghiệp vụ',
+  },
 ];
 
 // Chuẩn hóa quyền (Admin luôn có toàn quyền; Nhân viên luôn có can_view = true)
@@ -115,6 +133,8 @@ export function resolvePermissions(
     can_edit: Boolean(raw?.can_edit),
     can_delete: Boolean(raw?.can_delete),
     can_export_csv: Boolean(raw?.can_export_csv),
+    can_view_sales: Boolean(raw?.can_view_sales || raw?.can_edit_sales),
+    can_edit_sales: Boolean(raw?.can_edit_sales),
   };
 }
 
@@ -129,6 +149,8 @@ export function summarizePermissions(account: AppAccount): string {
   if (perms.can_ai_scan) parts.push('AI quét');
   if (perms.can_edit) parts.push('sửa');
   if (perms.can_delete) parts.push('xóa');
+  if (perms.can_edit_sales) parts.push('quản lý Sale');
+  else if (perms.can_view_sales) parts.push('xem Sale');
 
   if (parts.length === 1) return 'Chỉ xem';
   return parts.join(', ');

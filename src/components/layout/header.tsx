@@ -16,6 +16,7 @@ const TAB_TITLES: Record<ActiveTab, { title: string; subtitle: string }> = {
   kanban: { title: 'Danh sách việc', subtitle: 'Danh sách có checkbox hoàn thành' },
   completed: { title: 'Đã hoàn thành', subtitle: 'Lịch sử & kho lưu trữ' },
   search: { title: 'Tra cứu xuất khuôn bảng', subtitle: 'Danh mục Bảng, Khuôn & PO' },
+  sales: { title: 'Theo dõi bảng khuôn (Sale)', subtitle: '版模追踪表 · Đồng bộ trạng thái xuất' },
   bulk: { title: 'Thêm hàng loạt', subtitle: 'Bóc tách mã file tự động' },
   accounts: { title: 'Quản lý tài khoản', subtitle: '' },
 };

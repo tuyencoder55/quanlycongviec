@@ -8,6 +8,7 @@ import {
   Settings,
   Users,
   LogOut,
+  ClipboardList,
 } from 'lucide-react';
 import { useAuth } from '../../hooks/use-auth';
 import { Button } from '../ui/button';
@@ -15,7 +16,7 @@ import { StorageWidget } from './storage-widget';
 import type { FeatureConfig } from '../../config/features';
 import { getAccountInitials } from '../../modules/auth/types';
 
-export type ActiveTab = 'kanban' | 'completed' | 'search' | 'bulk' | 'accounts';
+export type ActiveTab = 'kanban' | 'completed' | 'search' | 'sales' | 'bulk' | 'accounts';
 
 interface SidebarProps {
   activeTab: ActiveTab;
@@ -23,6 +24,7 @@ interface SidebarProps {
   onNewTaskClick: () => void;
   onOpenSettings: () => void;
   features: FeatureConfig;
+  showSalesTracking: boolean;
   isOpenMobile?: boolean;
   onCloseMobile?: () => void;
 }
@@ -33,6 +35,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
   onNewTaskClick,
   onOpenSettings,
   features,
+  showSalesTracking,
 }) => {
   const { account, isAdmin, permissions, signOut } = useAuth();
 
@@ -131,6 +134,25 @@ export const Sidebar: React.FC<SidebarProps> = ({
             />
             <span className="flex-1 leading-snug">Tra cứu xuất khuôn bảng</span>
           </button>
+
+          {showSalesTracking && (isAdmin || permissions.can_view_sales) && (
+            <button
+              onClick={() => onTabChange('sales')}
+              className={`w-full text-left rounded-[10px] px-2.5 py-2 flex items-center gap-2.5 transition-colors text-[13px] ${
+                activeTab === 'sales'
+                  ? 'bg-selected text-selected-text font-medium border border-[var(--border)] shadow-xs'
+                  : 'text-muted-text hover:text-text hover:bg-row-hover font-normal'
+              }`}
+            >
+              <ClipboardList
+                className={`w-[16px] h-[16px] shrink-0 ${
+                  activeTab === 'sales' ? 'text-dot-mold' : 'text-subtle'
+                }`}
+                strokeWidth={1.8}
+              />
+              <span className="flex-1 leading-snug">Theo dõi bảng khuôn</span>
+            </button>
+          )}
 
           {features.showBulkScanner && permissions.can_ai_scan && (
             <button

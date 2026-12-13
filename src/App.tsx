@@ -4,6 +4,7 @@ import { Header } from './components/layout/header';
 import { KanbanBoard } from './modules/kanban';
 import { CompletedTasksScreen } from './modules/completed-tasks';
 import { ExportManager } from './modules/export-manager';
+import { SalesTrackingModule } from './modules/sales-tracking';
 import { AccountManager } from './modules/account-manager';
 import { LoginScreen } from './modules/auth';
 import { Card } from './components/ui/card';
@@ -13,9 +14,15 @@ import { useAuth } from './hooks/use-auth';
 import { AiScannerModal } from './modules/export-manager/components/ai-scanner-modal';
 import { SettingsModal } from './components/layout/settings-modal';
 import { useFeatures } from './hooks/use-features';
+import { useGlobalSettings } from './hooks/use-global-settings';
 
 export default function App() {
   const { features, toggleFeature, resetFeatures } = useFeatures();
+  const {
+    globalVisibility,
+    toggleSalesTracking,
+    isUpdating: isUpdatingGlobal,
+  } = useGlobalSettings();
   const [activeTab, setActiveTab] = useState<ActiveTab>(() => {
     return features.showKanban ? 'kanban' : 'search';
   });
@@ -25,6 +32,8 @@ export default function App() {
   const [isAiScannerOpen, setIsAiScannerOpen] = useState<boolean>(false);
   const [isSettingsOpen, setIsSettingsOpen] = useState<boolean>(false);
   const { account, isAdmin, permissions, isLoading } = useAuth();
+  const canAccessSales =
+    globalVisibility.showSalesTracking && (isAdmin || permissions.can_view_sales);
 
   // Tự động chuyển về tab Tra cứu nếu tab hiện tại bị tắt hoặc không có quyền
   useEffect(() => {
@@ -32,12 +41,14 @@ export default function App() {
       setActiveTab('search');
     } else if (activeTab === 'completed' && !features.showCompleted) {
       setActiveTab('search');
+    } else if (activeTab === 'sales' && !canAccessSales) {
+      setActiveTab('search');
     } else if (activeTab === 'bulk' && (!features.showBulkScanner || !permissions.can_ai_scan)) {
       setActiveTab('search');
     } else if (activeTab === 'accounts' && !isAdmin) {
       setActiveTab('search');
     }
-  }, [activeTab, features, isAdmin, permissions.can_ai_scan]);
+  }, [activeTab, features, isAdmin, permissions.can_ai_scan, canAccessSales]);
 
   // Trạng thái đang kiểm tra phiên đăng nhập
   if (isLoading) {
@@ -64,6 +75,7 @@ export default function App() {
         <Sidebar
           activeTab={activeTab}
           features={features}
+          showSalesTracking={globalVisibility.showSalesTracking}
           onTabChange={(tab) => {
             setActiveTab(tab);
             setIsMobileMenuOpen(false);
@@ -122,6 +134,10 @@ export default function App() {
               />
             )}
 
+            {activeTab === 'sales' && canAccessSales && (
+              <SalesTrackingModule externalSearch={searchTerm} />
+            )}
+
             {activeTab === 'accounts' && isAdmin && <AccountManager />}
 
             {activeTab === 'bulk' && features.showBulkScanner && permissions.can_ai_scan && (
@@ -174,6 +190,10 @@ export default function App() {
         features={features}
         onToggleFeature={toggleFeature}
         onResetFeatures={resetFeatures}
+        isAdmin={isAdmin}
+        showSalesTracking={globalVisibility.showSalesTracking}
+        onToggleSalesTracking={toggleSalesTracking}
+        isUpdatingGlobal={isUpdatingGlobal}
       />
     </div>
   );

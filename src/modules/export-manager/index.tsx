@@ -183,8 +183,11 @@ export const ExportManager: React.FC<ExportManagerProps> = ({ externalSearch = '
     }
   };
 
-  const handleSave = async (formData: ExportFormData) => {
+  const handleSave = async (itemsToSave: ExportFormData[]) => {
+    if (itemsToSave.length === 0) return;
+
     if (selectedItem) {
+      const formData = itemsToSave[0];
       // Sửa
       await updateExport({
         id: selectedItem.id,
@@ -206,18 +209,25 @@ export const ExportManager: React.FC<ExportManagerProps> = ({ externalSearch = '
       setIsDialogOpen(false);
       setSelectedItem(null);
     } else {
-      // Tạo mới
-      const newItem = await createExport(formData);
+      // Tạo mới (hỗ trợ lưu 1 dòng hoặc tách riêng 2 dòng vào folder Xuất Bảng & Xuất Khuôn)
+      const createdItems: ExportItem[] = [];
+      for (const formData of itemsToSave) {
+        const created = await createExport(formData);
+        if (created) createdItems.push(created);
+      }
+
+      const firstCreated = createdItems[0];
+      const firstForm = itemsToSave[0];
       // Tự động mở đúng folder Năm > Tháng > Ngày và highlight sáng viền vàng file vừa tạo
-      if (newItem) {
-        handleRevealInFolder(newItem);
+      if (firstCreated) {
+        handleRevealInFolder(firstCreated);
       } else {
-        const rawDate = formData.exported_at || new Date().toISOString().split('T')[0];
+        const rawDate = firstForm.exported_at || new Date().toISOString().split('T')[0];
         const dateStr = rawDate.replace(/\//g, '-').slice(0, 10);
         const year = dateStr.slice(0, 4);
         const month = dateStr.slice(0, 7);
         const day = dateStr.slice(5, 10);
-        const subfolder = formData.subfolder ? formData.subfolder.trim() : '';
+        const subfolder = firstForm.subfolder ? firstForm.subfolder.trim() : '';
         const path = subfolder ? [year, month, day, subfolder] : [year, month, day];
         setTypeFilter('all');
         setDateFilter('all');
@@ -248,28 +258,34 @@ export const ExportManager: React.FC<ExportManagerProps> = ({ externalSearch = '
     const rows = filteredList.map((item, idx) => {
       // 1. Ngày xuất Bảng
       let boardDate = '';
-      if (item.type === 'board') {
+      if (item.type === 'board' && item.board_code) {
         boardDate = item.is_legacy ? 'Đã xuất trước đây' : item.exported_at;
       } else if (item.board_code) {
-        const found = exportsList.find(
-          (e) => (e.type === 'board' || e.is_legacy) && e.board_code.toLowerCase() === item.board_code.toLowerCase()
-        );
+        const bLower = item.board_code.trim().toLowerCase();
+        const found =
+          exportsList.find(
+            (e) => (e.type === 'board' || e.is_legacy) && e.board_code.trim().toLowerCase() === bLower
+          ) || exportsList.find((e) => e.board_code.trim().toLowerCase() === bLower);
         if (found) boardDate = found.is_legacy ? 'Đã xuất trước đây' : found.exported_at;
       }
 
       // 2. Ngày xuất Khuôn
       let moldDate = '';
-      if (item.type === 'mold') {
+      if (item.type === 'mold' && item.mold_code) {
         moldDate = item.exported_at;
       } else if (item.mold_code) {
-        const moldCodeLower = item.mold_code.toLowerCase();
-        const found = exportsList.find(
-          (e) =>
-            e.type === 'mold' &&
-            e.mold_code &&
-            e.mold_code.toLowerCase() === moldCodeLower
-        );
-        if (found) moldDate = found.exported_at;
+        const moldCodeLower = item.mold_code.trim().toLowerCase();
+        const found =
+          exportsList.find(
+            (e) =>
+              e.type === 'mold' &&
+              e.mold_code &&
+              e.mold_code.trim().toLowerCase() === moldCodeLower
+          ) ||
+          exportsList.find(
+            (e) => e.mold_code && e.mold_code.trim().toLowerCase() === moldCodeLower
+          );
+        moldDate = found ? found.exported_at : item.exported_at;
       }
 
       // 3. Ngày xuất PO

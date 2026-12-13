@@ -53,49 +53,55 @@ export const ExportTable: React.FC<ExportTableProps> = ({
 
   // Tra cứu chéo ngày xuất riêng biệt cho từng thành phần: Bảng, Khuôn, PO
   const getExportDates = (item: ExportItem) => {
-    // 1. Ngày xuất Bảng: lấy từ chính dòng này (nếu là board) hoặc dòng xuất bảng có cùng mã
+    const norm = (s?: string | null) => (s || '').trim().toLowerCase();
+
+    // 1. Ngày xuất Bảng: ưu tiên dòng type='board' (hoặc is_legacy), fallback nếu chính dòng này có mã bảng
     let boardDate: string | null = null;
     let isBoardLegacy = Boolean(item.is_legacy);
 
-    if (item.type === 'board') {
+    if (item.type === 'board' && item.board_code) {
       boardDate = item.exported_at;
     } else if (item.board_code) {
-      const found = pool.find(
-        (e) => e.board_code.toLowerCase() === item.board_code.toLowerCase() && (e.type === 'board' || e.is_legacy)
-      );
+      const bLower = norm(item.board_code);
+      const found =
+        pool.find((e) => norm(e.board_code) === bLower && (e.type === 'board' || e.is_legacy)) ||
+        pool.find((e) => norm(e.board_code) === bLower);
       if (found) {
         boardDate = found.exported_at;
         if (found.is_legacy) isBoardLegacy = true;
       }
     }
 
-    // 2. Ngày xuất Khuôn: lấy từ chính dòng này (nếu là mold) hoặc dòng xuất khuôn có cùng mã khuôn
+    // 2. Ngày xuất Khuôn: ưu tiên dòng type='mold' có cùng mã khuôn;
+    // fallback lấy ngày từ dòng có cùng mã khuôn (xử lý các bản ghi cũ lưu chung Bảng + Khuôn vào 1 dòng)
     let moldDate: string | null = null;
-    if (item.type === 'mold') {
+    if (item.type === 'mold' && item.mold_code) {
       moldDate = item.exported_at;
     } else if (item.mold_code) {
-      const moldCodeLower = item.mold_code.toLowerCase();
-      const found = pool.find(
-        (e) =>
-          e.type === 'mold' &&
-          e.mold_code &&
-          e.mold_code.toLowerCase() === moldCodeLower
-      );
-      if (found) moldDate = found.exported_at;
+      const mLower = norm(item.mold_code);
+      const found =
+        pool.find((e) => e.type === 'mold' && norm(e.mold_code) === mLower) ||
+        pool.find((e) => norm(e.mold_code) === mLower);
+      if (found) {
+        moldDate = found.exported_at;
+      } else {
+        moldDate = item.exported_at;
+      }
     }
 
-    // 3. Ngày xuất PO: lấy từ chính dòng này (nếu là PO) hoặc dòng xuất PO có cùng mã bảng & số PO
+    // 3. Ngày xuất PO: ưu tiên dòng type='po' có cùng mã bảng & số PO, fallback nếu chính dòng có số PO
     let poDate: string | null = null;
     if (item.type === 'po') {
       poDate = item.exported_at;
     } else if (item.ref_value) {
+      const bLower = norm(item.board_code);
       const found = pool.find(
         (e) =>
           e.type === 'po' &&
-          e.board_code.toLowerCase() === item.board_code.toLowerCase() &&
-          e.ref_value === item.ref_value
+          norm(e.board_code) === bLower &&
+          norm(e.ref_value) === norm(item.ref_value)
       );
-      if (found) poDate = found.exported_at;
+      poDate = found ? found.exported_at : item.exported_at;
     }
 
     return { boardDate, moldDate, poDate, isBoardLegacy };
